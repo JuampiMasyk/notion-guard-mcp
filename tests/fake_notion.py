@@ -9,6 +9,10 @@ DB_TASKS = "11111111-1111-1111-1111-111111111111"
 DB_CLIENTS = "22222222-2222-2222-2222-222222222222"
 
 
+def _same_id(a: str, b: str) -> bool:
+    return a.replace("-", "").lower() == b.replace("-", "").lower()
+
+
 def _rich(text: str) -> list[dict[str, Any]]:
     return [{"type": "text", "plain_text": text, "text": {"content": text}}]
 
@@ -86,10 +90,15 @@ class FakeNotion:
         return [copy.deepcopy(i) for i in items if q in title(i).lower()][:limit]
 
     def get_database(self, database_id: str):
-        return copy.deepcopy(self.databases[database_id])
+        # Like the real API, accept the ID with or without dashes.
+        for known, database in self.databases.items():
+            if _same_id(known, database_id):
+                return copy.deepcopy(database)
+        raise KeyError(database_id)
 
     def query_database(self, database_id: str, filter, limit: int):
-        pages = [p for p in self.pages.values() if p["parent"]["database_id"] == database_id]
+        pages = [p for p in self.pages.values()
+                 if _same_id(p["parent"]["database_id"], database_id)]
         if filter and "status" in filter:
             wanted = filter["status"]["equals"]
             pages = [p for p in pages

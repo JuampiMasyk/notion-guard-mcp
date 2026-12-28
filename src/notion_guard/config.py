@@ -3,12 +3,39 @@
 from __future__ import annotations
 
 import os
+from collections.abc import MutableMapping
 from dataclasses import dataclass, field
+from pathlib import Path
 
 
 def normalize_id(value: str) -> str:
     """Notion accepts IDs with or without dashes. Compare them without."""
     return value.replace("-", "").strip().lower()
+
+
+def load_env_file(path: str | Path = ".env", env: MutableMapping[str, str] | None = None) -> int:
+    """Copy KEY=VALUE lines from a .env file into the environment.
+
+    Variables that are already set win, so a real environment variable always
+    overrides the file. Returns how many variables were added. A missing file
+    is not an error: in CI and in MCP clients the values come from the
+    environment itself.
+    """
+    env = os.environ if env is None else env
+    file = Path(path)
+    if not file.is_file():
+        return 0
+    added = 0
+    for line in file.read_text(encoding="utf-8-sig").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, _, value = line.partition("=")
+        key, value = key.strip(), value.strip().strip("'\"")
+        if key and key not in env:
+            env[key] = value
+            added += 1
+    return added
 
 
 @dataclass(frozen=True)

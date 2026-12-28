@@ -10,7 +10,9 @@ import argparse
 import getpass
 import sys
 
-from .config import Settings
+from .config import Settings, load_env_file
+from .notion import NotionClient, NotionError
+from .service import Service
 from .store import Store
 
 
@@ -25,6 +27,29 @@ def _show(proposal: dict) -> str:
     return "\n".join(lines)
 
 
+def check(service: Service, settings: Settings) -> list[str]:
+    """Read each writable database once and describe what the server can see.
+
+    It only reads, so it is safe to run against a real workspace. The token is
+    never printed.
+    """
+    if not settings.token:
+        return ["NOTION_TOKEN is not set"]
+    if not settings.writable:
+        return ["token is set, NOTION_GUARD_WRITABLE is empty: the server is read only"]
+    lines = []
+    for database_id in sorted(settings.writable):
+        info = service.describe_database(database_id)
+        lines.append(f"database {info['title']!r} ({database_id}) writable={info['writable']}")
+        for name, prop in info["properties"].items():
+            lines.append(f"  {name}: {prop['type']}")
+        rows = service.query_database(database_id, limit=3)
+        lines.append(f"  first rows: {len(rows)}")
+        for row in rows:
+            lines.append(f"    {row['id']}  {row['title']!r}  {row['properties']}")
+    return lines
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="notion-guard", description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -33,10 +58,21 @@ def main(argv: list[str] | None = None) -> int:
     for name in ("show", "approve", "reject"):
         sub.add_parser(name, help=f"{name} a proposal").add_argument("proposal_id")
     sub.add_parser("audit", help="show the audit log").add_argument("--limit", type=int, default=30)
+    sub.add_parser("check", help="read the writable databases to verify the setup")
     args = parser.parse_args(argv)
 
+    load_env_file()
     settings = Settings.from_env()
     store = Store(settings.db_path, settings.ttl_hours)
+
+    if args.command == "check":
+        notion = NotionClient(settings.token, settings.notion_version)
+        try:
+            print("\n".join(check(Service(notion, store, settings), settings)))
+        except NotionError as error:
+            print(f"Notion refused the request: {error}", file=sys.stderr)
+            return 1
+        return 0
 
     if args.command == "list":
         status = None if args.status == "all" else args.status

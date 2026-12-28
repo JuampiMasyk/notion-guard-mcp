@@ -7,7 +7,7 @@ from typing import Any
 
 from mcp.server.mcpserver import MCPServer
 
-from .config import Settings
+from .config import Settings, load_env_file
 from .notion import NotionClient, NotionError
 from .service import GuardError, Service
 from .store import Store
@@ -26,6 +26,7 @@ mcp = MCPServer("notion-guard", instructions=INSTRUCTIONS)
 
 @lru_cache(maxsize=1)
 def service() -> Service:
+    load_env_file()
     settings = Settings.from_env()
     notion = NotionClient(settings.token, settings.notion_version)
     return Service(notion, Store(settings.db_path, settings.ttl_hours), settings)

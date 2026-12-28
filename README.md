@@ -69,7 +69,10 @@ Example of `notion-guard audit` after one change:
 ```
 pip install -e .
 cp .env.example .env
+notion-guard check
 ```
+
+`notion-guard check` only reads: it prints the properties and the first rows of each writable database, so you can confirm the token and the connection before an agent uses the server. The `.env` file in the working directory is loaded on start; real environment variables take precedence.
 
 | Variable | Meaning |
 | --- | --- |
